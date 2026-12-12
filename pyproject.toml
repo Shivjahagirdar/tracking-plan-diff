@@ -9,7 +9,7 @@ description = "Compare an analytics tracking plan with the tracking calls in you
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Shivani Jahagirdar"}]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 
 [project.scripts]
 tracking-plan-diff = "tracking_plan_diff:main"
