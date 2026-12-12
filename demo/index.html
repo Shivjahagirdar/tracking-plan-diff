@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tracking Plan Diff</title>
+<style>
+/* VOICE: a calm analytics QA desk. IDEA: a ledger that reconciles the plan with the code.
+   PICTURE: the two columns, plan and code, with the gaps lit. COLOUR/TYPE: white, ink, one teal, amber and red for findings; system UI.
+   LAYOUT: inputs on the left, the reconciliation on the right; stacks on a phone. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfcfe,#0f1218);--card:light-dark(#fff,#171b23);--ink:light-dark(#121826,#e9edf3);--mute:light-dark(#5d6778,#9aa4b4);--rule:light-dark(#e3e7ee,#2a303b);--ok:#0f8a5f;--warn:#b35c00;--bad:#c4302b;--acc:#0b7a8a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1200px;margin:auto;padding:clamp(18px,3vw,40px) max(4vw,14px)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0 0 8px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 22px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px}@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:18px}
+label{display:block;font-weight:650;font-size:14px;margin:0 0 6px}
+textarea{width:100%;min-height:170px;font:13px/1.45 ui-monospace,Menlo,monospace;padding:10px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
+select,button{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--rule);padding:6px 12px;background:var(--card);color:var(--ink)}
+button.go{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:650;cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:10px;margin-bottom:14px}
+.kpi{border:1px solid var(--rule);border-radius:12px;padding:10px 12px}.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.kpi span{font-size:12px;color:var(--mute)}
+.kpi.w b{color:var(--warn)}.kpi.r b{color:var(--bad)}.kpi.g b{color:var(--ok)}
+.meter{height:12px;border-radius:6px;background:var(--rule);overflow:hidden;margin:4px 0 14px}.meter i{display:block;height:100%;background:var(--ok);transition:width .5s}
+h2{font-size:16px;margin:16px 0 6px}ul{margin:0;padding-left:18px}li{margin:3px 0;font-size:14px}code{font-size:13px;overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style></head><body><div class="wrap">
+<h1>Does your code still send the events your tracking plan promises?</h1>
+<p class="sub">Paste a tracking plan and some tracking code. The same rules as the command-line tool find unplanned events, missing events, forked names and unplanned properties. Everything runs in this page; nothing is sent anywhere.</p>
+<div class="grid">
+ <div class="card">
+  <label for="plan">Tracking plan (CSV: event, properties separated by ; or |)</label>
+  <textarea id="plan">event,properties
+signup_started,source;plan
+signup_completed,plan
+checkout_started,cart_value|currency
+subscription_cancelled,reason
+report_exported,</textarea>
+  <label for="code" style="margin-top:12px">Tracking code (any of JS, TS, Python, Swift, Kotlin…)</label>
+  <textarea id="code">analytics.track("signup_started", { source, plan: "pro", experiment: "b" });
+analytics.track('signup_completed', { plan: "pro" });
+analytics.track("Signup Completed", { plan: "pro" });
+mixpanel.track("checkout_started", { cart_value: 42, currency: "USD", items: { count: 2 } });
+posthog.capture("checkout_complete", { cart_value: 42 });
+gtag('event', 'add_to_cart', { value: 3 });
+amplitude.track("subscription_cancelled", {"reason": user.reason})
+analytics.track(name, {});</textarea>
+  <div class="row"><label for="conv" style="margin:0">Naming rule</label>
+   <select id="conv"><option value="any">Any</option><option value="snake" selected>snake_case</option><option value="title">Title Case</option><option value="camel">camelCase</option></select>
+   <button class="go" id="run">Compare</button></div>
+  <p class="note">Synthetic example data. Sample only.</p>
+ </div>
+ <div class="card" id="out" aria-live="polite"></div>
+</div>
+<p class="note" style="margin-top:16px">Command line, CI gate and Claude Skill: see the README in this repository. MIT licensed.</p>
+</div>
+<script>
+// CORE START (kept in step with tracking_plan_diff.py; tests/test_demo_parity.py checks it)
+const CORE = (() => {
+  const CALL = /(?:\b[\w$]+\s*\.\s*)?\b(track|trackEvent|logEvent|capture|sendEvent|recordEvent)\s*\(\s*(["'`])([^"'`\n]{1,120})\2/g;
+  const GTAG = /\bgtag\s*\(\s*["']event["']\s*,\s*(["'])([^"'\n]{1,120})\1/g;
+  const DYN = /(?:\b[\w$]+\s*\.\s*)?\b(track|trackEvent|logEvent|capture|sendEvent|recordEvent)\s*\(\s*(?![\s"'`)])/g;
+  const KEY = /^\s*(?:["']([\w.\- ]+)["']|([A-Za-z_$][\w$]*))\s*:/;
+  const lineOf = (t, i) => t.slice(0, i).split("\n").length;
+  function objectAfter(t, s) {
+    let i = s, paren = 0;
+    for (; i < t.length; i++) { const c = t[i]; if (c === "(") paren++; else if (c === ")") { if (!paren) return ""; paren--; } else if (c === "{") break; else if (c === ";" && !paren) return ""; }
+    if (i >= t.length) return "";
+    let d = 0; for (let j = i; j < t.length; j++) { if (t[j] === "{") d++; else if (t[j] === "}") { d--; if (!d) return t.slice(i, j + 1); } }
+    return "";
+  }
+  function topKeys(o) {
+    let d = 0, f = ""; for (const c of o.slice(1, -1)) { if ("{[(".includes(c)) d++; else if ("}])".includes(c)) d--; f += d ? " " : c; }
+    const k = new Set();
+    for (let p of f.split(",")) { p = p.trim(); if (!p || p.startsWith("..") || p.startsWith("**")) continue; const m = p.match(KEY); if (m) k.add(m[1] || m[2]); else if (/^[A-Za-z_$][\w$]*$/.test(p)) k.add(p); }
+    return [...k].sort();
+  }
+  function scan(text, file) {
+    const calls = [], dyn = [];
+    for (const [rx, gi] of [[CALL, 3], [GTAG, 2]]) { rx.lastIndex = 0; let m;
+      while ((m = rx.exec(text))) { const name = m[gi].trim(); if (name.includes("{")) { dyn.push({file, line: lineOf(text, m.index), snippet: name}); continue; }
+        const o = objectAfter(text, m.index + m[0].length); calls.push({event: name, file, line: lineOf(text, m.index), properties: o ? topKeys(o) : []}); } }
+    DYN.lastIndex = 0; let m;
+    while ((m = DYN.exec(text))) { if (/\b(def|function|fun|func|void|async)\s+$/.test(text.slice(Math.max(0, m.index - 12), m.index))) continue; const e = text.indexOf("\n", m.index); dyn.push({file, line: lineOf(text, m.index), snippet: text.slice(m.index, e < 0 ? text.length : e).trim().slice(0, 80)}); }
+    return {calls, dyn};
+  }
+  function planFromCsv(text) {
+    const rows = text.trim().split(/\r?\n/), head = rows.shift().split(",").map(s => s.trim().toLowerCase());
+    const ei = head.findIndex(h => ["event", "event name", "event_name", "name"].includes(h)), pi = head.findIndex(h => ["properties", "property", "property name", "property_name", "props"].includes(h));
+    if (ei < 0) throw new Error("The plan needs an 'event' column");
+    const plan = {}; for (const r of rows) { const c = r.split(","), n = (c[ei] || "").trim(); if (!n) continue; plan[n] = plan[n] || new Set(); if (pi >= 0 && c[pi]) c[pi].split(/[;|]/).map(s => s.trim()).filter(Boolean).forEach(p => plan[n].add(p)); }
+    return plan;
+  }
+  const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  function lev(a, b) { if (Math.abs(a.length - b.length) > 2) return 3; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c.push(Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1]))); p = c; } return p[b.length]; }
+  const CONV = {snake: /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/, title: /^[A-Z][a-z0-9]*( [A-Z][a-z0-9]*)+$/, camel: /^[a-z][a-z0-9]*([A-Z][a-z0-9]*)+$/};
+  function compare(plan, calls, dyn, conv) {
+    const byEv = {}; calls.forEach(c => (byEv[c.event] = byEv[c.event] || []).push(c));
+    const P = new Set(Object.keys(plan)), S = new Set(Object.keys(byEv)), names = [...new Set([...P, ...S])].sort();
+    const unplanned = [...S].filter(e => !P.has(e)).sort().map(e => { let h = [...P].filter(p => norm(p) === norm(e)).sort(); if (!h.length) h = [...P].filter(p => lev(norm(e), norm(p)) <= 2).sort(); return {event: e, locations: byEv[e].map(c => c.file + ":" + c.line), did_you_mean: h}; });
+    const unimplemented = [...P].filter(e => !S.has(e)).sort().map(e => ({event: e}));
+    const near = []; names.forEach((a, i) => names.slice(i + 1).forEach(b => { if (norm(a) === norm(b) || (norm(a).length > 5 && lev(norm(a), norm(b)) <= 1)) near.push({names: [a, b]}); }));
+    const naming = CONV[conv] ? names.filter(e => !CONV[conv].test(e)).map(e => ({event: e})) : [];
+    const props = []; [...S].filter(e => P.has(e)).sort().forEach(e => { const allowed = plan[e]; if (!allowed.size) return; byEv[e].forEach(c => { const x = c.properties.filter(k => !allowed.has(k)).sort(); if (x.length) props.push({event: e, location: c.file + ":" + c.line, unplanned_properties: x}); }); });
+    const matched = [...P].filter(e => S.has(e)).length;
+    return {summary: {planned_events: P.size, events_in_code: S.size, tracking_calls: calls.length, matched, unplanned: unplanned.length, unimplemented: unimplemented.length, near_duplicate: near.length, naming: naming.length, unplanned_property: props.length, dynamic_calls_not_checked: dyn.length, coverage_pct: P.size ? Math.round(1000 * matched / P.size) / 10 : null},
+      unplanned, unimplemented, near_duplicate: near, naming, unplanned_property: props, dynamic_calls: dyn};
+  }
+  return {scan, planFromCsv, compare};
+})();
+// CORE END
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const list = (title, items) => items.length ? `<h2>${title}</h2><ul>${items.join("")}</ul>` : "";
+  function run() {
+    let r; try { const plan = CORE.planFromCsv($("plan").value); const s = CORE.scan($("code").value, "pasted"); r = CORE.compare(plan, s.calls, s.dyn, $("conv").value); }
+    catch (e) { $("out").innerHTML = `<p>${esc(e.message)}</p>`; return; }
+    const s = r.summary, pct = s.coverage_pct ?? 0;
+    $("out").innerHTML = `<div class="kpis"><div class="kpi g"><b>${s.matched}/${s.planned_events}</b><span>planned events sent</span></div><div class="kpi r"><b>${s.unplanned}</b><span>unplanned events</span></div><div class="kpi w"><b>${s.unimplemented}</b><span>unimplemented</span></div><div class="kpi w"><b>${s.near_duplicate}</b><span>near-duplicates</span></div><div class="kpi w"><b>${s.unplanned_property}</b><span>unplanned properties</span></div></div>
+      <div class="meter" role="img" aria-label="Plan coverage ${pct}%"><i style="width:${pct}%"></i></div>`
+      + list("Unplanned events", r.unplanned.map(u => `<li><code>${esc(u.event)}</code> at ${esc(u.locations.join(", "))}${u.did_you_mean.length ? ` (did you mean <code>${esc(u.did_you_mean.join(", "))}</code>?)` : ""}</li>`))
+      + list("Unimplemented events", r.unimplemented.map(u => `<li><code>${esc(u.event)}</code></li>`))
+      + list("Near-duplicate names", r.near_duplicate.map(n => `<li><code>${esc(n.names[0])}</code> vs <code>${esc(n.names[1])}</code></li>`))
+      + list("Naming rule breaks", r.naming.map(n => `<li><code>${esc(n.event)}</code></li>`))
+      + list("Unplanned properties", r.unplanned_property.map(p => `<li><code>${esc(p.event)}</code> at ${esc(p.location)}: <code>${esc(p.unplanned_properties.join(", "))}</code></li>`))
+      + list("Dynamic calls (not checked)", r.dynamic_calls.map(d => `<li>line ${d.line}: <code>${esc(d.snippet)}</code></li>`));
+  }
+  $("run").addEventListener("click", run); run();
+}
+if (typeof module !== "undefined") module.exports = CORE;
+</script></body></html>

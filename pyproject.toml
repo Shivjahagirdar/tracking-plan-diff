@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracking-plan-diff"
+version = "0.1.0"
+description = "Compare an analytics tracking plan with the tracking calls in your code."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Shivani Jahagirdar"}]
+requires-python = ">=3.9"
+
+[project.scripts]
+tracking-plan-diff = "tracking_plan_diff:main"
+
+[tool.setuptools]
+py-modules = ["tracking_plan_diff"]

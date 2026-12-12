@@ -1,0 +1,6 @@
+event,properties
+signup_started,source;plan
+signup_completed,plan
+checkout_started,cart_value|currency
+subscription_cancelled,reason
+report_exported,

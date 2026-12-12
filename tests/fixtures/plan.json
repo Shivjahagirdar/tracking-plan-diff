@@ -1,0 +1,7 @@
+{"events": [
+  {"event": "signup_started", "properties": ["source", "plan"]},
+  {"event": "signup_completed", "properties": ["plan"]},
+  {"event": "checkout_started", "properties": ["cart_value", "currency"]},
+  {"event": "subscription_cancelled", "properties": ["reason"]},
+  {"event": "report_exported", "properties": []}
+]}

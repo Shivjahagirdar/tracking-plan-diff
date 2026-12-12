@@ -1,0 +1,19 @@
+𝗬𝗼𝘂𝗿 𝘁𝗿𝗮𝗰𝗸𝗶𝗻𝗴 𝗽𝗹𝗮𝗻 𝘀𝗮𝘆𝘀 𝗼𝗻𝗲 𝘁𝗵𝗶𝗻𝗴. 𝗬𝗼𝘂𝗿 𝗰𝗼𝗱𝗲 𝘀𝗵𝗶𝗽𝘀 𝗮𝗻𝗼𝘁𝗵𝗲𝗿.
+
+Most product teams have a tracking plan. A spreadsheet, a Notion page, an export from Amplitude or Mixpanel. And most of them slowly stop matching the code.
+
+An engineer ships a new event nobody planned. A planned event never gets wired up. Someone types Signup Completed in title case while the plan says signup completed in snake case, and now one metric has two names and two dashboards that disagree.
+
+Nobody notices until a launch review, when the funnel looks wrong and the meeting turns into an archaeology dig.
+
+The paid governance platforms solve this if you adopt them end to end. Many teams have not. They have a CSV and a lot of raw track calls.
+
+So I built Tracking Plan Diff, a free open source tool and Claude Skill.
+
+You give it your tracking plan and your code folder. In seconds it tells you which events ship without a plan, which planned events no code sends, which names forked, which names break your naming rule, and which properties the plan never listed. Every finding has a file and a line number.
+
+It runs offline, needs no account and no SDK change, and it can fail your CI build before drift reaches a dashboard.
+
+One product decision I would make again: when an event name is built at runtime, the tool does not guess. It lists those calls as not checked, so you know exactly where to look by hand.
+
+If you own a tracking plan, run it on your repo and tell me your coverage number. I am curious how far real plans drift.
