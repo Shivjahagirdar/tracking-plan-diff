@@ -32,6 +32,7 @@ tracking-plan-diff plan.csv src/ --fail-on unplanned,near_duplicate   # exit 1 i
 It matches literal event names in calls named `track`, `trackEvent`, `logEvent`, `capture`, `sendEvent` or `recordEvent` (any receiver: `analytics.`, `mixpanel.`, `posthog.`, `amplitude.` and others), plus `gtag('event', ...)`. It reads the top-level keys of an inline object literal, including JavaScript shorthand. It does **not** follow wrapper functions with other names, properties passed as a variable, or spreads. Calls whose event name is not a literal are listed as "dynamic, not checked" instead of guessed. "Unimplemented" means not found in the scanned folder; the event may be sent server-side from another repo. So far it has been tested on synthetic fixtures (20 tests), not on a production codebase.
 
 ## Demo
+**Live:** https://shivjahagirdar.github.io/tracking-plan-diff/ (runs in your browser, nothing is uploaded).
 `demo/index.html` runs the same rules in the browser, with no network. A parity test checks it against the CLI.
 
 ## Roadmap
